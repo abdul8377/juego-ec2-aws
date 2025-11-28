@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Snake JS — Simple</title>
+  <style>
+    :root{
+      --bg:#0f1226;--panel:#171a34;--accent:#6be675;--text:#e8eaf6;--muted:#9aa4c7;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#1f2350,transparent) ,var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;display:grid;min-height:100svh;place-items:center}
+    .wrap{width:min(92vw,720px);}
+    header{display:flex;justify-content:space-between;align-items:center;margin:18px 0}
+    h1{font-size:clamp(18px,3vw,22px);margin:0;font-weight:700;letter-spacing:.3px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{background:var(--panel);border:1px solid #2a2f5a;color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:600}
+    button:hover{border-color:#3b4389}
+    .pill{display:inline-flex;gap:8px;align-items:center;background:var(--panel);border:1px solid #222856;padding:6px 10px;border-radius:999px;color:var(--muted);font-size:14px}
+    .grid{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:start}
+    .panel{background:linear-gradient(180deg,#15183a,#0f1333);border:1px solid #23275a;border-radius:18px;padding:14px}
+    #game{display:block;margin:auto;background:conic-gradient(from 180deg at 50% 50%, #10143a, #0d1133 25%, #0f1430 50%, #0c1030 75%, #10143a);border-radius:16px;border:1px solid #242a5c}
+    .score{font-size:28px;font-weight:800;color:var(--accent)}
+    .muted{color:var(--muted)}
+    .howto{font-size:14px;line-height:1.5}
+    .kbd{background:#0b0e22;border:1px solid #22275b;border-bottom-width:3px;border-radius:6px;padding:2px 6px;font-weight:700}
+    .mobile-pad{display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,56px);gap:8px;justify-content:center;margin-top:8px}
+    .mobile-pad > button{border-radius:12px}
+    .mobile-pad > button.invisible{visibility:hidden}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🐍 Snake en JavaScript</h1>
+      <div class="controls">
+        <span class="pill">Velocidad: <strong id="speedLabel">1x</strong></span>
+        <button id="btnPause" title="Pausa/Continuar (P)">⏸ Pausa</button>
+        <button id="btnRestart" title="Reiniciar (R)">🔁 Reiniciar</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="panel">
+        <canvas id="game" width="420" height="420" aria-label="Tablero del juego" role="img"></canvas>
+      </div>
+      <div class="panel" style="min-width:200px">
+        <div>Score</div>
+        <div class="score" id="score">0</div>
+        <div class="muted" id="status">Listo</div>
+        <hr style="border:0;border-top:1px solid #23275a;margin:10px 0">
+        <div class="howto">
+          <strong>Controles</strong><br>
+          Usa <span class="kbd">↑</span> <span class="kbd">↓</span> <span class="kbd">←</span> <span class="kbd">→</span> o <span class="kbd">WASD</span>.<br>
+          <span class="kbd">P</span> pausa, <span class="kbd">R</span> reinicia.
+        </div>
+        <div class="howto" style="margin-top:10px">
+          <strong>Móvil</strong>
+          <div class="mobile-pad">
+            <button class="invisible"></button>
+            <button data-dir="up">↑</button>
+            <button class="invisible"></button>
+            <button data-dir="left">←</button>
+            <button class="invisible"></button>
+            <button data-dir="right">→</button>
+            <button class="invisible"></button>
+            <button data-dir="down">↓</button>
+            <button class="invisible"></button>
+          </div>
+        </div>
+        <div class="howto" style="margin-top:10px">
+          <strong>Objetivo</strong>
+          <p class="muted">Come la manzana, crece sin chocar contigo ni con los bordes.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Parámetros del juego =====
+    const CELL = 21;            // tamaño de celda en px
+    const GRID = 20;            // cuadriculado 20x20
+    const START_SPEED = 120;    // ms por tick (menor = más rápido)
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const statusEl = document.getElementById('status');
+    const speedLabel = document.getElementById('speedLabel');
+    const btnPause = document.getElementById('btnPause');
+    const btnRestart = document.getElementById('btnRestart');
+
+    // Estado del juego
+    let snake, dir, nextDir, apple, score, tickMs, timer, paused, gameOver;
+
+    function init(){
+      snake = [ {x:10,y:10}, {x:9,y:10}, {x:8,y:10} ];
+      dir = {x:1,y:0};
+      nextDir = {...dir};
+      score = 0;
+      tickMs = START_SPEED;
+      paused = false;
+      gameOver = false;
+      placeApple();
+      updateHUD();
+      clearInterval(timer);
+      timer = setInterval(loop, tickMs);
+      draw();
+    }
+
+    function placeApple(){
+      do{
+        apple = {x: Math.floor(Math.random()*GRID), y: Math.floor(Math.random()*GRID)};
+      } while(snake.some(s=>s.x===apple.x && s.y===apple.y));
+    }
+
+    function loop(){
+      if (paused || gameOver) return;
+      dir = nextDir; // aplicar la última dirección válida
+
+      // Nueva cabeza
+      const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+      // Colisión con paredes
+      if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID){
+        return endGame();
+      }
+      // Colisión con el propio cuerpo
+      if (snake.some((s,i)=>i>0 && s.x===head.x && s.y===head.y)){
+        return endGame();
+      }
+
+      // Comer manzana
+      const ate = (head.x===apple.x && head.y===apple.y);
+      snake.unshift(head);
+      if(ate){
+        score += 10;
+        // acelera ligeramente cada manzana
+        tickMs = Math.max(60, tickMs - 3);
+        clearInterval(timer);
+        timer = setInterval(loop, tickMs);
+        speedLabel.textContent = (START_SPEED / tickMs).toFixed(1) + 'x';
+        placeApple();
+      } else {
+        snake.pop(); // avanza
+      }
+
+      draw();
+      updateHUD();
+    }
+
+    function endGame(){
+      gameOver = true;
+      statusEl.textContent = '💥 Game Over — pulsa R para reiniciar';
+    }
+
+    function updateHUD(){
+      scoreEl.textContent = score;
+      if(!gameOver) statusEl.textContent = paused ? 'Pausado' : 'Jugando';
+    }
+
+    function draw(){
+      // Fondo cuadriculado sutil
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      for(let y=0;y<GRID;y++){
+        for(let x=0;x<GRID;x++){
+          ctx.fillStyle = (x+y)%2===0 ? '#0f1334' : '#101641';
+          ctx.fillRect(x*CELL, y*CELL, CELL, CELL);
+        }
+      }
+
+      // Manzana
+      ctx.fillStyle = '#ff5c8a';
+      roundedRect(ctx, apple.x*CELL+4, apple.y*CELL+4, CELL-8, CELL-8, 6);
+      ctx.fill();
+
+      // Serpiente
+      snake.forEach((seg,i)=>{
+        const hue = 130 + i*2; // degradado verdoso
+        ctx.fillStyle = `hsl(${hue} 70% 45%)`;
+        roundedRect(ctx, seg.x*CELL+2, seg.y*CELL+2, CELL-4, CELL-4, 6);
+        ctx.fill();
+      });
+    }
+
+    function roundedRect(ctx,x,y,w,h,r){
+      ctx.beginPath();
+      ctx.moveTo(x+r,y);
+      ctx.arcTo(x+w,y,x+w,y+h,r);
+      ctx.arcTo(x+w,y+h,x,y+h,r);
+      ctx.arcTo(x,y+h,x,y,r);
+      ctx.arcTo(x,y,x+w,y,r);
+      ctx.closePath();
+    }
+
+    // ===== Controles =====
+    const DIRS = {
+      ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1}, ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0},
+      w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0}
+    };
+
+    window.addEventListener('keydown', e=>{
+      const k = e.key;
+      if (k==='p' || k==='P') return togglePause();
+      if (k==='r' || k==='R') return init();
+
+      const nd = DIRS[k];
+      if(!nd) return;
+      // Evitar girar 180° en un tick
+      if (nd.x === -dir.x && nd.y === -dir.y) return;
+      nextDir = nd;
+    });
+
+    btnPause.addEventListener('click', togglePause);
+    btnRestart.addEventListener('click', init);
+
+    function togglePause(){
+      if (gameOver) return; 
+      paused = !paused;
+      updateHUD();
+    }
+
+    document.querySelectorAll('[data-dir]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const which = btn.dataset.dir;
+        const map = {up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight'};
+        const ev = new KeyboardEvent('keydown', {key: map[which]});
+        window.dispatchEvent(ev);
+      });
+    });
+
+    // Iniciar
+    init();
+  </script>
+</body>
+</html>
